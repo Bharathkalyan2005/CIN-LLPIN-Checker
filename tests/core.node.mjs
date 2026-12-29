@@ -4,6 +4,7 @@ import { validateIdentifier, validateBulk, summarize } from '../src/domain/valid
 import { validateCin, CIN_PATTERN } from '../src/domain/validators/cin.validator.ts';
 import { validateLlpin, LLPIN_PATTERN } from '../src/domain/validators/llpin.validator.ts';
 import { csvCell, resultsToCsv } from '../src/utils/exportCsv.ts';
+import { inspectInput } from '../src/domain/inputLimits.ts';
 
 const CIN = 'U72200TG2024PTC123456';
 const check = id => validateIdentifier(id, 1, 2026);
@@ -46,3 +47,117 @@ const cases = [
   ['large batch of 5000', () => {const r=validateBulk(Array(5000).fill(CIN).join('\n'),2026); assert.equal(r.length,5000); assert.equal(summarize(r).duplicates,4999);}],
 ];
 for (const [name, run] of cases) test(name,run);
+
+test('character diagnostics name exact CIN position, actual and expected value', () => {
+  const r = check('U72A00TG2024PTC123456');
+  assert.deepEqual(r.issues[0].characters, [{ position:4, actual:'A', expected:'a digit (0–9)' }]);
+  assert.match(r.issues[0].message, /Position 4: found "A"; expected a digit/);
+});
+test('multiple wrong characters in one segment have independent positions', () => {
+  const r = check('U7A2B0TG2024PTC123456');
+  assert.deepEqual(r.issues[0].characters.map(c=>[c.position,c.actual]), [[3,'A'],[5,'B']]);
+});
+test('wrong length CIN locates explicit internal whitespace, not shifted fields', () => {
+  const r = check('U72200 TG2024PTC123456');
+  assert.deepEqual(r.issues.map(i=>i.code), ['CIN_LENGTH','CIN_CHARACTERS']);
+  assert.deepEqual(r.issues[1].characters.map(c=>[c.position,c.actual]), [[7,' ']]);
+  assert.match(r.issues[1].message, /Position 7: found a space/);
+});
+test('Unicode characters are counted as one visible position', () => {
+  const r = check('U72200T😀2024PTC123456');
+  assert.equal(r.status,'invalid');
+  assert.deepEqual(r.issues[0].characters.map(c=>[c.position,c.actual]), [[8,'😀']]);
+  assert.match(r.issues[0].message,/U\+1F600/);
+});
+test('missing LLPIN hyphen is a missing character, not an incorrect digit', () => {
+  const r = check('ABC1234');
+  assert.deepEqual(r.issues[0].characters,[{position:4,actual:null,expected:'a hyphen (-)'}]);
+});
+test('LLPIN wrong prefix, dash and digit each have an exact position', () => {
+  const r = check('A1C–12A4');
+  assert.deepEqual(r.issues.flatMap(i=>i.characters ?? []).map(c=>[c.position,c.actual]), [[2,'1'],[4,'–'],[7,'A']]);
+  assert.match(r.issues[1].message,/U\+2013/);
+});
+test('ambiguous missing CIN character is not guessed', () => {
+  const r = check('U72200TG2024PTC12345');
+  assert.match(r.issues[0].message,/1 character missing/);
+  assert.equal(r.issues[0].characters,undefined);
+});
+test('year range errors identify the actual year and segment', () => {
+  const r = check('U72200TG2027PTC123456');
+  assert.match(r.issues[0].message,/Positions 9–12: year "2027"/);
+});
+
+test('malformed LLPINs use LLPIN diagnostics regardless of nearby lengths', () => {
+  for (const id of ['AB-1234', 'A1C-12345', 'ABCD-1234', 'ABC\u201312345678901234567890', 'ABC12345678901234567890']) {
+    const r = check(id);
+    assert.equal(r.type, 'LLPIN', id);
+    assert.equal(r.status, 'invalid');
+    assert.ok(r.issues.every(i => i.code.startsWith('LLPIN_')));
+  }
+});
+test('a corrupted CIN retains its CIN diagnosis', () => {
+  assert.equal(check('U72-00TG2024PTC123456').type, 'CIN');
+  assert.equal(check('U72200TG').type, 'CIN');
+});
+test('unknown format still identifies forbidden characters', () => {
+  const r = check('!?');
+  assert.equal(r.type, 'Unknown');
+  assert.deepEqual(r.issues[0].characters.map(c => c.position), [1,2]);
+});
+test('malformed LLPIN with missing separator and wrong prefix reports both root causes', () => {
+  const r = check('A1C1234');
+  assert.deepEqual(r.issues.flatMap(i => i.characters ?? []).map(c => [c.position,c.actual]), [[2,'1'],[4,null]]);
+});
+test('oversized batches reject entirely with explicit errors', () => {
+  const text = ' '.repeat(250001) + CIN;
+  assert.match(inspectInput(text).error, /250,000/);
+  assert.throws(() => validateBulk(text), /250,000/);
+  assert.throws(() => validateBulk(Array(5001).fill(CIN).join('\n')), /5,000/);
+  assert.throws(() => validateBulk(CIN+'\n'+'A'.repeat(257)), /Line 2 exceeds 256/);
+  assert.equal(check('A'.repeat(10000)).issues[0].code, 'LINE_LIMIT');
+});
+test('batch and line limits include the exact boundary', () => {
+  assert.equal(inspectInput(' '.repeat(250000)).error, null);
+  assert.equal(inspectInput('A'.repeat(256)).error, null);
+  assert.equal(inspectInput(Array(5000).fill(CIN).join('\n')).lineCount, 5000);
+});
+for (const year of ['0000', '0001', '0100', '1700', '1849', '2027', '9999']) {
+  test(`year ${year} outside inclusive 1850-2026 range is invalid`, () => {
+    const r = check(`U72200TG${year}PTC123456`);
+    assert.equal(r.status, 'invalid');
+    assert.equal(r.details, null);
+    assert.equal(r.issues[0].code, 'CIN_YEAR_RANGE');
+    assert.equal(r.issues[0].severity, 'error');
+    assert.match(r.issues[0].message, /1850-2026 \(inclusive\)/);
+  });
+}
+for (const year of ['1850', '1851', '1885', '2026']) {
+  test(`year ${year} inside inclusive range is valid`, () => {
+    const r = check(`U72200TG${year}PTC123456`);
+    assert.equal(r.status, 'valid');
+    assert.equal(r.details.incorporationYear, Number(year));
+  });
+}
+test('invalid years remain invalid even with unknown codes or duplicates', () => {
+  const id = 'U72200ZZ0001ABC123456';
+  const rows = validateBulk(id+'\n'+id, 2026);
+  assert.deepEqual(rows.map(r => r.status), ['invalid', 'invalid']);
+  assert.equal(summarize(rows).invalid, 2);
+  assert.equal(rows[1].duplicateOf, 1);
+});
+test('current-year boundary rolls forward when the clock year changes', () => {
+  assert.equal(validateIdentifier('U72200TG2027PTC123456', 1, 2027).status, 'valid');
+});
+test('CSV labels review status and unknown values explicitly', () => {
+  const csv = resultsToCsv(validateBulk('U72200ZZ2024ABC123456\nAAA-1234', 2026));
+  assert.ok(csv.includes('Format valid - review'));
+  assert.ok(csv.includes('Unknown code'));
+  assert.ok(csv.includes('"Passed"'));
+});
+test('CSV protects leading zeros and invisible formula prefixes without formulas', () => {
+  assert.equal(csvCell('012345'), '"\'012345"');
+  assert.equal(csvCell('\u200B=1+1'), '"\'\u200B=1+1"');
+  assert.ok(resultsToCsv([check('L74140MH2001PLC012345')]).includes('"\'012345"'));
+  assert.equal(csvCell('2024'), '"2024"');
+});

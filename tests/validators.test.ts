@@ -23,6 +23,14 @@ describe('CIN', () => {
   ])('diagnoses %s', (value, code) => expect(check(value).issues.map(i=>i.code)).toContain(code));
   it('warns on unknown state and type rather than guessing', () => expect(check('U72200ZZ2024ABC123456')).toMatchObject({ status:'warning', details:{state:null,companyType:null} }));
   it('accepts documented historical year and code', () => expect(check('U40109UR2001SGC025867').status).toBe('valid'));
+  it.each(['0000','0001','0100','1700','1849','2027','9999'])('rejects out-of-range year %s', year => {
+    expect(check(`U72200TG${year}PTC123456`)).toMatchObject({
+      status: 'invalid', details: null, issues: [{ code: 'CIN_YEAR_RANGE', severity: 'error', message: expect.stringContaining('1850-2026 (inclusive)') }],
+    });
+  });
+  it.each(['1850','1851','1885','2026'])('accepts in-range year %s', year => {
+    expect(check(`U72200TG${year}PTC123456`)).toMatchObject({ status: 'valid', details: { incorporationYear: Number(year) } });
+  });
   it('accumulates independent segment errors', () => expect(validateCin('X72A00T120A4P1C12345A',2026).issues).toHaveLength(6));
 });
 describe('LLPIN', () => {
@@ -40,4 +48,20 @@ describe('bulk and export', () => {
   it('handles empty and invalid repeated input', () => {expect(validateBulk(' \n')).toEqual([]);expect(validateBulk('BAD\nBAD')[1].status).toBe('invalid');});
   it('quotes embedded quotes and protects spreadsheet formulas', () => {expect(csvCell('a,"b"')).toBe('"a,""b"""');expect(csvCell('=1+1')).toBe('"\'=1+1"');});
   it('exports LLPIN unavailable fields honestly', () => expect(resultsToCsv(validateBulk('AAA-1234'))).toContain('Not encoded'));
+});
+
+describe('character-level diagnostics', () => {
+  it('reports exact positions for multiple wrong CIN digits', () => {
+    const r = check('U7A2B0TG2024PTC123456');
+    expect(r.issues[0].characters?.map(c=>[c.position,c.actual])).toEqual([[3,'A'],[5,'B']]);
+  });
+  it('reports an internal space at its actual position', () => {
+    expect(check('U72200 TG2024PTC123456').issues[1].message).toContain('Position 7: found a space');
+  });
+  it('distinguishes a missing LLPIN separator from an incorrect character', () => {
+    expect(check('ABC1234').issues[0].characters).toEqual([{position:4,actual:null,expected:'a hyphen (-)'}]);
+  });
+  it('counts supplementary Unicode characters once', () => {
+    expect(check('U72200T😀2024PTC123456').issues[0].characters?.[0]).toMatchObject({position:8,actual:'😀'});
+  });
 });

@@ -15,12 +15,12 @@ Open the local URL printed by Vite. For a production build, run `npm run build` 
 
 ## Features
 
-- One identifier per line, automatic CIN/LLPIN detection, up to 5,000 non-empty lines and 250,000 characters per batch.
+- One identifier per line, automatic CIN/LLPIN detection (diagnostic heuristic for malformed inputs), up to 5,000 non-empty lines, 250,000 characters per batch and 256 characters per trimmed line (UTF-16 units). Oversized input remains intact and validation is blocked with an explicit error.
 - Trims outer whitespace, normalizes ASCII lowercase, preserves source line numbers and leading zeros.
 - Detailed field-specific diagnostics, unknown-code warnings and duplicate warnings.
 - Decodes CIN listing flag, industry code, state, year, company type and ROC registration sequence.
 - LLPIN validates three letters, a literal hyphen and four digits; unavailable data is never guessed.
-- Summary, search, status filters, expandable results, pagination, all-results CSV with quoted values and spreadsheet-formula injection mitigation.
+- Summary, search, status filters, expandable results, pagination, all-results CSV with quoted values and spreadsheet-formula injection mitigation. Editing input clears the prior batch and summary until revalidation.
 - Accessible responsive interface, local-only processing, no network requests for validation.
 
 ## Architecture
@@ -42,9 +42,13 @@ CIN: `^[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}$`.
 
 LLPIN: `^[A-Z]{3}-[0-9]{4}$`. The format does not encode state, year, company listing or other company-specific information. This checker only handles domestic CIN and LLPIN, not FCRN, FLLPIN, DIN or other IDs.
 
-**Valid format** means all implemented checks passed. **Warning** means a structurally valid identifier has an unfamiliar reference code or is a duplicate. **Invalid** means at least one structural or year error exists. An invalid duplicate stays invalid.
+**Passed (no warnings)** means all implemented checks passed. **Format valid - review** means a structurally valid identifier has an unfamiliar reference code or is a duplicate. **Invalid format** means at least one structural or year error exists. An invalid duplicate stays invalid.
 
-Format validity does not establish that any company exists, or that it is active, compliant or presently listed. No check-digit algorithm is asserted. Industry and registration codes are preserved as digit strings; there is no unsupported claim that a code or number has been assigned. Upper year bound is the current calendar year (injectable for tests); zero is rejected, while historical years are permitted because CINs can represent older companies.
+Format validity does not establish that any company exists, or that it is active, compliant or presently listed. No check-digit algorithm is asserted. Industry and registration codes are preserved as digit strings; there is no unsupported claim that a code or number has been assigned. The permitted incorporation-year range is 1850 through the current calendar year (inclusive; the upper bound is injectable for tests).
+
+Years before 1850 are rejected as invalid by this checker: the Supreme Court of India discusses the first Indian joint-stock company registration legislation in 1850 (judgment dated 26 March 2021, para 15.16). This is an application-level historical plausibility cutoff, not an MCA-mandated minimum or a statement that older entities cannot exist. An unusual genuine historical record may need direct MCA verification. See [judgment](https://api.sci.gov.in/supremecourt/2020/212/212_2020_31_1503_27229_Judgement_26-Mar-2021.pdf#page=104).
+
+CSV uses UTF-8 with BOM on download, CRLF row separators, and RFC 4180 escaping. An apostrophe is added to formula-like values and all-digit values beginning with zero to reduce spreadsheet interpretation risks and preserve digit sequences. Some CSV readers display that apostrophe literally. For exact spreadsheet control, import the CSV as text; CSV itself has no column type metadata. Raw CIN/LLPIN values remain visible in the checker.
 
 Unknown state/company codes retain the raw code and return null for the decoded value instead of claiming invalidity solely from an incomplete mapping. Historical state abbreviations are recognized separately. Listing flag is the information encoded in the supplied identifier, not live stock exchange information. Examples are illustrative, not verified registrations.
 
