@@ -31,7 +31,7 @@ export function validateIdentifier(original: string, line = 1, currentYear = new
     ? validateCin(identifier, currentYear)
     : type === 'LLPIN'
       ? { issues: validateLlpin(identifier), details: null }
-      : { details: null, issues: [{ code: 'UNKNOWN_FORMAT', field: 'Identifier', severity: 'error' as const, message: 'Expected a 21-character CIN or an LLPIN in AAA-1234 format. ' + describeDiagnostics(unexpected), ...(unexpected.length ? { characters: unexpected } : {}) }] };
+      : { details: null, issues: [{ code: 'UNKNOWN_FORMAT', field: 'Identifier', severity: 'error' as const, message: `Expected a 21-character CIN or an 8-character LLPIN in AAA-1234 format; received ${Array.from(identifier).length} characters. ` + describeDiagnostics(unexpected), ...(unexpected.length ? { characters: unexpected } : {}) }] };
   return { line, original, identifier, type, ...outcome, status: outcome.issues.some(i => i.severity === 'error') ? 'invalid' : outcome.issues.length ? 'warning' : 'valid' };
 }
 

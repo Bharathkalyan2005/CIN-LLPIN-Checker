@@ -25,7 +25,7 @@ describe('CIN', () => {
   it('accepts documented historical year and code', () => expect(check('U40109UR2001SGC025867').status).toBe('valid'));
   it.each(['0000','0001','0100','1700','1849','2027','9999'])('rejects out-of-range year %s', year => {
     expect(check(`U72200TG${year}PTC123456`)).toMatchObject({
-      status: 'invalid', details: null, issues: [{ code: 'CIN_YEAR_RANGE', severity: 'error', message: expect.stringContaining('1850-2026 (inclusive)') }],
+      status: 'invalid', details: null, issues: [{ code: 'CIN_YEAR_RANGE', severity: 'error', message: `Positions 9–12: year ${year} is invalid. Use 1850–2026.` }],
     });
   });
   it.each(['1850','1851','1885','2026'])('accepts in-range year %s', year => {
@@ -51,6 +51,9 @@ describe('bulk and export', () => {
 });
 
 describe('character-level diagnostics', () => {
+  it.each([[cin.slice(0,-1),20], ['ABC-12345',9], ['ABC1234',7], ['BAD',3]])('reports the character count for %s', (value, length) => {
+    expect(check(value as string).issues[0].message).toContain(`received ${length} characters`);
+  });
   it('reports exact positions for multiple wrong CIN digits', () => {
     const r = check('U7A2B0TG2024PTC123456');
     expect(r.issues[0].characters?.map(c=>[c.position,c.actual])).toEqual([[3,'A'],[5,'B']]);

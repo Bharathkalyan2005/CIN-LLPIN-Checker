@@ -72,6 +72,7 @@ test('Unicode characters are counted as one visible position', () => {
 test('missing LLPIN hyphen is a missing character, not an incorrect digit', () => {
   const r = check('ABC1234');
   assert.deepEqual(r.issues[0].characters,[{position:4,actual:null,expected:'a hyphen (-)'}]);
+  assert.match(r.issues[0].message, /received 7 characters/);
 });
 test('LLPIN wrong prefix, dash and digit each have an exact position', () => {
   const r = check('A1C–12A4');
@@ -81,11 +82,18 @@ test('LLPIN wrong prefix, dash and digit each have an exact position', () => {
 test('ambiguous missing CIN character is not guessed', () => {
   const r = check('U72200TG2024PTC12345');
   assert.match(r.issues[0].message,/1 character missing/);
+  assert.match(r.issues[0].message,/received 20 characters/);
   assert.equal(r.issues[0].characters,undefined);
 });
 test('year range errors identify the actual year and segment', () => {
   const r = check('U72200TG2027PTC123456');
-  assert.match(r.issues[0].message,/Positions 9–12: year "2027"/);
+  assert.equal(r.issues[0].message,'Positions 9–12: year 2027 is invalid. Use 1850–2026.');
+});
+
+test('wrong-length LLPIN and unknown format report the actual normalized character count', () => {
+  assert.match(check('ABC-12345').issues[0].message, /received 9 characters/);
+  assert.match(check('  BAD  ').issues[0].message, /received 3 characters/);
+  assert.match(check('U72200TG2024PTC1234567').issues[0].message, /received 22 characters/);
 });
 
 test('malformed LLPINs use LLPIN diagnostics regardless of nearby lengths', () => {
@@ -129,7 +137,7 @@ for (const year of ['0000', '0001', '0100', '1700', '1849', '2027', '9999']) {
     assert.equal(r.details, null);
     assert.equal(r.issues[0].code, 'CIN_YEAR_RANGE');
     assert.equal(r.issues[0].severity, 'error');
-    assert.match(r.issues[0].message, /1850-2026 \(inclusive\)/);
+    assert.equal(r.issues[0].message, `Positions 9–12: year ${year} is invalid. Use 1850–2026.`);
   });
 }
 for (const year of ['1850', '1851', '1885', '2026']) {
@@ -148,6 +156,7 @@ test('invalid years remain invalid even with unknown codes or duplicates', () =>
 });
 test('current-year boundary rolls forward when the clock year changes', () => {
   assert.equal(validateIdentifier('U72200TG2027PTC123456', 1, 2027).status, 'valid');
+  assert.equal(validateIdentifier('U72200TG2028PTC123456', 1, 2027).issues[0].message, 'Positions 9–12: year 2028 is invalid. Use 1850–2027.');
 });
 test('CSV labels review status and unknown values explicitly', () => {
   const csv = resultsToCsv(validateBulk('U72200ZZ2024ABC123456\nAAA-1234', 2026));

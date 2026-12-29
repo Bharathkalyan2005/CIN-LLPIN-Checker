@@ -14,11 +14,13 @@ describe('checker workflow', () => {
     await user.click(screen.getByRole('button',{name:'Validate identifiers'}));
     expect(screen.getByText('A',{selector:'mark'})).toBeInTheDocument();
     expect(screen.getByText(/Position 4: found "A"; expected a digit/)).toBeInTheDocument();
+    expect(screen.queryByText('Unverified')).not.toBeInTheDocument();
   });
   it('starts empty, loads examples, validates and filters', async () => {
     const user = userEvent.setup();
     render(<App/>);
     expect(screen.getByRole('button',{name:'Validate identifiers'})).toBeDisabled();
+    expect(screen.getByText('Up to 5,000 identifiers, one per line')).toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:'Load examples'}));
     await user.click(screen.getByRole('button',{name:'Validate identifiers'}));
     expect(screen.getByRole('button',{name:'Export CSV'})).toBeEnabled();
@@ -61,6 +63,6 @@ describe('checker workflow', () => {
     await user.type(screen.getByLabelText('Identifiers'), 'U72200TG0001PTC123456');
     await user.click(screen.getByRole('button', { name: 'Validate identifiers' }));
     expect(screen.getByText('Invalid format', { selector: '.status-pill' })).toBeInTheDocument();
-    expect(screen.getByText(/year "0001" is outside the permitted range 1850-/)).toBeInTheDocument();
+    expect(screen.getByText(`Positions 9–12: year 0001 is invalid. Use 1850–${new Date().getFullYear()}.`)).toBeInTheDocument();
   });
 });

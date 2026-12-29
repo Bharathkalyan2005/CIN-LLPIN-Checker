@@ -15,7 +15,7 @@ export function validateCin(identifier: string, currentYear = new Date().getFull
   const warning = (code: string, field: string, message: string) => issues.push({ code, field, message, severity: 'warning' });
   const chars = Array.from(identifier);
   if (chars.length !== 21) {
-    error('CIN_LENGTH', 'Length', `CIN must be exactly 21 characters; received ${chars.length}. ${countProblem(chars.length, 21)} The exact insertion or deletion position cannot be determined from length alone.`);
+    error('CIN_LENGTH', 'Length', `CIN must be exactly 21 characters; received ${chars.length} characters. ${countProblem(chars.length, 21)} The exact insertion or deletion position cannot be determined from length alone.`);
     const unexpected = invalidCharacters(chars, 0, /^[A-Z0-9]$/, 'an ASCII letter or digit');
     if (unexpected.length) error('CIN_CHARACTERS', 'Characters', '', unexpected);
     return { issues, details: null };
@@ -36,7 +36,7 @@ export function validateCin(identifier: string, currentYear = new Date().getFull
   check('CIN_INDUSTRY', 'Industry code', 1, 6, /^[0-9]$/, 'a digit (0–9)');
   check('CIN_STATE', 'State code', 6, 8, /^[A-Z]$/, 'an ASCII letter (A–Z)');
   if (check('CIN_YEAR_FORMAT', 'Incorporation year', 8, 12, /^[0-9]$/, 'a digit (0-9)') && (Number(year) < MIN_INCORPORATION_YEAR || Number(year) > currentYear))
-    error('CIN_YEAR_RANGE', 'Incorporation year', `Positions 9–12: year "${year}" is outside the permitted range ${MIN_INCORPORATION_YEAR}-${currentYear} (inclusive). The checker uses ${MIN_INCORPORATION_YEAR} as its historical plausibility cutoff and rejects future years.`);
+    error('CIN_YEAR_RANGE', 'Incorporation year', `Positions 9–12: year ${year} is invalid. Use ${MIN_INCORPORATION_YEAR}–${currentYear}.`);
   check('CIN_COMPANY_TYPE', 'Company type', 12, 15, /^[A-Z]$/, 'an ASCII letter (A–Z)');
   check('CIN_REGISTRATION', 'Registration number', 15, 21, /^[0-9]$/, 'a digit (0–9)');
   if (issues.length) return { issues, details: null };

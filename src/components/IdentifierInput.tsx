@@ -34,7 +34,7 @@ export function IdentifierInput({ input, onChange, onValidate, onClear }: Props)
         <button type="submit" className="button primary" disabled={!lineCount || !!error}>Validate identifiers <ArrowRight size={16}/></button>
         <button type="button" className="button secondary" onClick={onClear} disabled={!input}><Eraser size={16}/> Clear</button>
       </div>
-      <p className="input-limits">Up to 5,000 identifiers, 250,000 characters per batch, and 256 characters per line.</p>
+      <p className="input-limits">Up to 5,000 identifiers, one per line</p>
       {error && <p className="error-text" id="input-error" role="alert">{error}</p>}
     </form>
   </section>;

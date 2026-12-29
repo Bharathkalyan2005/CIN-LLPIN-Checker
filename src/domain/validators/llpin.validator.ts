@@ -12,13 +12,13 @@ export function validateLlpin(identifier: string): Issue[] {
     const prefixErrors = invalidCharacters(chars.slice(0,3), 0, /^[A-Z]$/, 'an ASCII letter (A-Z)');
     return [
       ...(prefixErrors.length ? [{ code: 'LLPIN_PREFIX', field: 'Prefix', severity: 'error' as const, message: describeDiagnostics(prefixErrors), characters: prefixErrors }] : []),
-      { code: 'LLPIN_HYPHEN', field: 'Separator', severity: 'error', message: 'Position 4: missing a hyphen (-) after the first three letters (expected format AAA-1234).', characters: [{ position: 4, actual: null, expected: 'a hyphen (-)' }] },
+      { code: 'LLPIN_HYPHEN', field: 'Separator', severity: 'error', message: `Position 4: missing a hyphen (-) after the first three letters (expected format AAA-1234). LLPIN must be 8 characters; received ${chars.length} characters.`, characters: [{ position: 4, actual: null, expected: 'a hyphen (-)' }] },
     ];
   }
   const issues: Issue[] = [];
   const error = (code: string, field: string, message: string, characters: CharacterDiagnostic[] = []) =>
     issues.push({ code, field, message: [message, describeDiagnostics(characters)].filter(Boolean).join(' '), severity: 'error', ...(characters.length ? { characters } : {}) });
-  if (chars.length !== 8) error('LLPIN_LENGTH', 'Length', `LLPIN must be 8 characters including its hyphen; received ${chars.length}. ${countProblem(chars.length, 8)}`);
+  if (chars.length !== 8) error('LLPIN_LENGTH', 'Length', `LLPIN must be 8 characters including its hyphen; received ${chars.length} characters. ${countProblem(chars.length, 8)}`);
   // If a literal separator is present, split at it to avoid cascading
   // diagnostics when the prefix or suffix has the wrong length.
   const hyphen = chars.indexOf('-');

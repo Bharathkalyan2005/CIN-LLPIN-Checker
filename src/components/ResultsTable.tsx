@@ -31,7 +31,7 @@ function ResultRow({ result }: { result: ValidationResult }) {
     <tr>
       <td className="line-number" data-label="Line">{r.line}</td>
       <td data-label="Identifier"><button className="identifier-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} aria-label={`Details for line ${r.line}: ${r.identifier}`}><ChevronDown size={15} className={expanded ? 'rotated' : ''}/><span className="identifier-characters">{identifierContent}</span></button></td>
-      <td data-label="Entity"><span className="type-tag">{r.type}</span><div className="entity-label">{r.status === 'invalid' ? 'Unverified' : r.type === 'LLPIN' ? 'LLP' : 'Company'}</div></td>
+      <td data-label="Entity"><span className="type-tag">{r.type}</span>{r.status !== 'invalid' && <div className="entity-label">{r.type === 'LLPIN' ? 'LLP' : 'Company'}</div>}</td>
       <td data-label="Status"><span className={'status-pill '+r.status}><StatusIcon size={14}/>{statusLabel[r.status]}</span></td>
       <td data-label="Company type">{llp ? 'LLP' : d?.companyType ?? (d ? 'Unknown code' : '—')}</td>
       <td data-label="Listing">{llp ? 'Not applicable' : d?.listingStatus ?? '—'}</td>
